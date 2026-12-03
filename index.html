@@ -1,0 +1,598 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+</head>
+<body>
+<title>Urban Air Quality Assistant</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700&family=Public+Sans:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: profile console on the left (sticky), live air reading + impact meter + plan on the right; one column on phones. */
+:root{
+  --bg:#EAEFEE; --surface:#F7FAF9; --sunk:#DFE6E4; --ink:#17211F; --muted:#56655F; --line:#CCD6D3;
+  --accent:#0D6A61; --accent-ink:#FFFFFF; --accent-soft:#D3E8E4; --haze:#B9802A;
+  --q1:#3B9A5A; --q2:#C9A41A; --q3:#DB7424; --q4:#CC3B35; --q5:#8A3C9C; --q6:#7B1E2C;
+  --f-display:"Bricolage Grotesque","Segoe UI",system-ui,sans-serif;
+  --f-body:"Public Sans","Segoe UI",system-ui,sans-serif;
+  --f-mono:"JetBrains Mono",ui-monospace,Consolas,monospace;
+  --r:10px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0F1514; --surface:#162020; --sunk:#1D2928; --ink:#E2EBE8; --muted:#93A5A0; --line:#2A3836;
+  --accent:#52C3B3; --accent-ink:#08120F; --accent-soft:#1B3633; --haze:#E2B260;
+  --q1:#4DB36F; --q2:#DDBB33; --q3:#EC8B3C; --q4:#E3564F; --q5:#B064C2; --q6:#B2434F; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0F1514; --surface:#162020; --sunk:#1D2928; --ink:#E2EBE8; --muted:#93A5A0; --line:#2A3836;
+  --accent:#52C3B3; --accent-ink:#08120F; --accent-soft:#1B3633; --haze:#E2B260;
+  --q1:#4DB36F; --q2:#DDBB33; --q3:#EC8B3C; --q4:#E3564F; --q5:#B064C2; --q6:#B2434F; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font:15px/1.55 var(--f-body);
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:0 48px}
+h1,h2,h3{font-family:var(--f-display);text-wrap:balance;margin:0;line-height:1.15}
+.wrap{max-width:1180px;margin:0 auto}
+.mono{font-family:var(--f-mono);font-variant-numeric:tabular-nums}
+.eyebrow{font-size:11.5px;letter-spacing:.09em;text-transform:uppercase;color:var(--muted);font-weight:600}
+button,input,select,textarea{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+
+header.top{padding-block:28px 22px;display:flex;flex-wrap:wrap;gap:12px 24px;align-items:end;justify-content:space-between}
+header.top h1{font-size:clamp(26px,4vw,38px);font-weight:700;letter-spacing:-.01em}
+header.top p{margin:6px 0 0;color:var(--muted);max-width:60ch}
+
+.grid{display:grid;grid-template-columns:330px minmax(0,1fr);gap:24px;align-items:start}
+@media (max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Profile console */
+aside.profile{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;position:sticky;top:max(12px,env(safe-area-inset-top,0px))}
+@media (max-width:900px){aside.profile{position:static}}
+aside.profile h2{font-size:18px;margin-bottom:4px}
+aside.profile .hint{color:var(--muted);font-size:13px;margin:0 0 14px}
+form{display:grid;gap:12px}
+.field{display:grid;gap:4px;min-width:0}
+.field label,.field .lbl{font-size:12.5px;font-weight:600;color:var(--muted)}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+input[type=text],input[type=number],select,textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:8px 10px;min-width:0}
+textarea{resize:vertical;min-height:58px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip-toggle{position:relative}
+.chip-toggle input{position:absolute;opacity:0;inset:0;margin:0;cursor:pointer}
+.chip-toggle span{display:inline-block;padding:5px 10px;border-radius:999px;border:1px solid var(--line);font-size:13px;background:var(--bg)}
+.chip-toggle input:checked+span{background:var(--accent-soft);border-color:var(--accent);color:var(--ink);font-weight:600}
+.chip-toggle input:focus-visible+span{outline:2px solid var(--accent);outline-offset:2px}
+.actions{display:grid;gap:8px;margin-top:4px}
+.btn{border:1px solid var(--line);background:var(--bg);border-radius:8px;padding:9px 14px;cursor:pointer;font-weight:600}
+.btn:hover{border-color:var(--accent)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn:disabled{opacity:.55;cursor:default;filter:none}
+.status{font-size:13px;color:var(--muted);min-height:1.2em}
+.status.err{color:var(--q4)}
+
+main{display:grid;gap:22px;min-width:0}
+
+/* Air reading */
+.air{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 28px;align-items:center}
+@media (max-width:560px){.air{grid-template-columns:minmax(0,1fr)}}
+.reading .num{font-family:var(--f-display);font-weight:700;font-size:64px;line-height:1;letter-spacing:-.02em}
+.reading .scale{font-size:13px;color:var(--muted)}
+.cat-pill{display:inline-block;margin-top:8px;padding:3px 10px;border-radius:999px;font-weight:600;font-size:13px;color:#fff}
+.air-detail{display:grid;gap:12px;min-width:0}
+.gauge{position:relative;height:12px;border-radius:6px;overflow:hidden;display:flex}
+.gauge i{display:block;height:100%}
+.gauge-wrap{position:relative;padding-top:4px}
+.marker{position:absolute;top:-3px;width:4px;height:22px;background:var(--ink);border-radius:2px;transform:translateX(-50%);box-shadow:0 0 0 2px var(--surface)}
+.gauge-ticks{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
+.facts{display:flex;flex-wrap:wrap;gap:8px 22px}
+.fact b{font-family:var(--f-mono);font-size:17px;display:block}
+.fact span{font-size:12.5px;color:var(--muted)}
+
+/* Impact meter */
+.impact{background:var(--ink);color:var(--bg);border-radius:var(--r);padding:18px 20px;display:grid;gap:14px}
+.impact .eyebrow{color:color-mix(in srgb,var(--bg) 70%,transparent)}
+.impact-stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+@media (max-width:560px){.impact-stats{grid-template-columns:minmax(0,1fr)}}
+.istat b{font-family:var(--f-display);font-size:30px;line-height:1.1;display:block;font-variant-numeric:tabular-nums}
+.istat span{font-size:13px;opacity:.8}
+.dosebar{height:8px;border-radius:4px;background:color-mix(in srgb,var(--bg) 22%,transparent);overflow:hidden}
+.dosebar i{display:block;height:100%;width:0;background:var(--haze);transition:width .4s ease}
+.impact p{margin:0;font-size:13px;opacity:.85}
+@media (prefers-reduced-motion:reduce){.dosebar i{transition:none}}
+
+/* Plan */
+.plan-head{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:baseline;justify-content:space-between}
+.plan-head h2{font-size:24px}
+.source{font-size:12.5px;padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.source.ai{border-color:var(--accent);color:var(--accent);font-weight:600}
+.summary{margin:6px 0 0;max-width:72ch}
+.alerts{display:grid;gap:8px}
+.alert{border-left:4px solid var(--q4);background:var(--surface);padding:10px 14px;border-radius:0 8px 8px 0;font-size:14px}
+section.block{display:grid;gap:12px}
+section.block h3{font-size:18px}
+section.block .sub{color:var(--muted);font-size:13.5px;margin:2px 0 0}
+
+.timeline{display:grid;gap:0;border-left:2px solid var(--line);margin-left:6px}
+.tl-item{display:grid;grid-template-columns:118px minmax(0,1fr);gap:14px;padding:0 0 16px 18px;position:relative}
+.tl-item::before{content:"";position:absolute;left:-7px;top:6px;width:12px;height:12px;border-radius:50%;background:var(--surface);border:2px solid var(--accent)}
+.tl-when{font-family:var(--f-mono);font-size:12.5px;color:var(--muted);padding-top:3px}
+@media (max-width:560px){.tl-item{grid-template-columns:minmax(0,1fr);gap:2px}}
+
+.cards{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+@media (max-width:700px){.cards{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:14px 16px;display:grid;gap:6px;align-content:start}
+.tl-item .card{padding:12px 14px}
+.card.on{border-color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent)}
+.card h4{margin:0;font-family:var(--f-display);font-size:16px;font-weight:700}
+.card p{margin:0;font-size:14px}
+.why{color:var(--muted);font-size:13.5px}
+.why b{color:var(--ink);font-weight:600}
+.meta{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-top:4px}
+.tag{font-size:12px;padding:2px 8px;border-radius:6px;background:var(--sunk);font-variant-numeric:tabular-nums}
+.tag.dose{background:var(--accent-soft)}
+.adopt{margin-left:auto;display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;cursor:pointer;color:var(--accent)}
+.adopt input{accent-color:var(--accent);width:16px;height:16px;margin:0}
+
+details.method{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:12px 16px;font-size:13.5px}
+details.method summary{cursor:pointer;font-weight:600}
+details.method ul{margin:8px 0 0;padding-left:18px;color:var(--muted)}
+
+/* Ask */
+.ask{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:18px;display:grid;gap:12px}
+.ask h3{font-size:18px}
+.log{display:grid;gap:10px;max-height:460px;overflow-y:auto}
+.msg{padding:10px 13px;border-radius:9px;font-size:14px;max-width:88%;min-width:0;overflow-wrap:anywhere}
+.msg.user{justify-self:end;background:var(--accent);color:var(--accent-ink)}
+.msg.bot{justify-self:start;background:var(--sunk)}
+.msg p{margin:0 0 6px}.msg p:last-child{margin:0}
+.msg ul{margin:4px 0 6px;padding-left:18px}
+.suggest{display:flex;flex-wrap:wrap;gap:6px}
+.suggest button{font-size:13px;padding:5px 10px;border-radius:999px;border:1px dashed var(--line);background:transparent;cursor:pointer;text-align:left}
+.suggest button:hover{border-color:var(--accent);color:var(--accent)}
+.askrow{display:flex;gap:8px}
+.askrow input{flex:1}
+.foot{color:var(--muted);font-size:12.5px;margin-top:8px;max-width:80ch}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="eyebrow">Winter smog season</div>
+      <h1>Urban Air Quality Assistant</h1>
+      <p>Tell it where you live and how your household runs. It builds a day plan that cuts what your family breathes in and what your household puts into the air, and shows the effect of each choice.</p>
+    </div>
+  </header>
+
+  <div class="grid">
+    <aside class="profile" aria-label="Household profile">
+      <h2>Your household</h2>
+      <p class="hint">Filled with an example. Edit anything, then build your plan.</p>
+      <form id="pf" autocomplete="off">
+        <div class="field"><label for="city">City or neighbourhood</label><input id="city" type="text" placeholder="e.g. Lajpat Nagar, New Delhi"></div>
+        <div class="row2">
+          <div class="field"><label for="scale">Air reading as</label>
+            <select id="scale"><option value="us">US AQI</option><option value="in">India AQI</option><option value="pm">PM2.5 µg/m³</option></select></div>
+          <div class="field"><label for="aval">Today's value</label><input id="aval" type="number" min="0" max="999" step="1"></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="adults">Adults</label><input id="adults" type="number" min="1" max="12"></div>
+          <div class="field"><label for="kids">Children</label><input id="kids" type="number" min="0" max="12"></div>
+        </div>
+        <div class="field"><span class="lbl" id="vul-l">Anyone at higher risk?</span>
+          <div class="chips" role="group" aria-labelledby="vul-l">
+            <label class="chip-toggle"><input type="checkbox" id="v-elderly" value="elderly"><span>Over 65</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="v-asthma" value="asthma"><span>Asthma / COPD</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="v-heart" value="heart"><span>Heart condition</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="v-preg" value="pregnancy"><span>Pregnancy</span></label>
+            <label class="chip-toggle"><input type="checkbox" id="v-infant" value="infant"><span>Baby under 2</span></label>
+          </div></div>
+        <div class="row2">
+          <div class="field"><label for="home">Home</label>
+            <select id="home"><option value="apartment">Apartment</option><option value="house">Independent house</option><option value="shared">Shared / hostel room</option></select></div>
+          <div class="field"><label for="purifier">Air purifiers</label>
+            <select id="purifier"><option value="none">None</option><option value="one">One</option><option value="several">Two or more</option></select></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="heating">Heating</label>
+            <select id="heating"><option value="none">None</option><option value="electric">Electric heater</option><option value="gas">Gas heater</option><option value="woodcoal">Wood / coal / angithi</option><option value="kerosene">Kerosene heater</option></select></div>
+          <div class="field"><label for="cooking">Cooking fuel</label>
+            <select id="cooking"><option value="lpg">LPG / piped gas</option><option value="induction">Induction / electric</option><option value="biomass">Wood / dung / coal</option><option value="kerosene">Kerosene</option></select></div>
+        </div>
+        <div class="field"><label for="commute">Main commute</label>
+          <select id="commute"><option value="petrol">Petrol car</option><option value="diesel">Diesel car</option><option value="twowheeler">Scooter / motorbike</option><option value="transit">Metro / bus</option><option value="walk">Walk / cycle</option><option value="wfh">Work from home</option></select></div>
+        <div class="row2">
+          <div class="field"><label for="km">Km one way</label><input id="km" type="number" min="0" max="200" step="1"></div>
+          <div class="field"><label for="days">Days a week</label><input id="days" type="number" min="0" max="7" step="1"></div>
+        </div>
+        <div class="row2">
+          <div class="field"><label for="exercise">Outdoor exercise</label>
+            <select id="exercise"><option value="morning">Early morning</option><option value="evening">Evening</option><option value="none">None</option></select></div>
+          <div class="field"><label for="budget">Budget for changes</label>
+            <select id="budget"><option value="low">Tight</option><option value="medium">Some</option><option value="high">Comfortable</option></select></div>
+        </div>
+        <div class="field"><label for="notes">Anything else</label><textarea id="notes" placeholder="School run at 7:30, neighbours burn leaves on weekends…"></textarea></div>
+        <div class="actions">
+          <button type="submit" class="btn primary" id="gen">Personalize with Claude</button>
+          <button type="button" class="btn" id="quick">Quick plan (built-in rules)</button>
+          <button type="button" class="btn" id="stop" hidden>Stop</button>
+          <div class="status" id="status" role="status" aria-live="polite"></div>
+        </div>
+      </form>
+    </aside>
+
+    <main>
+      <section class="air" aria-label="Air today">
+        <div class="reading">
+          <div class="eyebrow" id="air-where">Air now</div>
+          <div class="num mono" id="air-num">–</div>
+          <div class="scale" id="air-scale"></div>
+          <span class="cat-pill" id="air-cat"></span>
+        </div>
+        <div class="air-detail">
+          <div class="gauge-wrap"><div class="gauge" id="gauge"></div><div class="marker" id="marker"></div>
+            <div class="gauge-ticks" id="ticks"></div></div>
+          <div class="facts">
+            <div class="fact"><b id="f-pm">–</b><span>PM2.5, µg/m³</span></div>
+            <div class="fact"><b id="f-cig">–</b><span>cigarettes' worth a day, breathing outdoors</span></div>
+            <div class="fact"><b id="f-who">–</b><span>times the WHO daily guideline (15 µg/m³)</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="impact" aria-label="Your impact">
+        <div class="eyebrow">If you do what you've ticked</div>
+        <div class="impact-stats">
+          <div class="istat"><b id="i-dose">0%</b><span>less PM2.5 inhaled each day (est.)</span></div>
+          <div class="istat"><b id="i-cig">0</b><span>cigarettes' worth avoided per person a day</span></div>
+          <div class="istat"><b id="i-co2">0 kg</b><span id="i-co2-s">CO₂ your household stops emitting a month</span></div>
+        </div>
+        <div class="dosebar" aria-hidden="true"><i id="i-bar"></i></div>
+        <p id="i-note">Tick "Add to my day" on the actions below to see what they add up to.</p>
+      </section>
+
+      <div>
+        <div class="plan-head">
+          <h2 id="plan-title">Your plan</h2>
+          <span class="source" id="source"></span>
+        </div>
+        <p class="summary" id="summary"></p>
+      </div>
+      <div class="alerts" id="alerts"></div>
+
+      <section class="block">
+        <div><h3>Low-exposure day</h3><p class="sub">When to go out, how to travel, what to wear.</p></div>
+        <div class="timeline" id="routine"></div>
+      </section>
+      <section class="block">
+        <div><h3>Indoor air</h3><p class="sub">Most of your dose comes from the hours you spend at home.</p></div>
+        <div class="cards" id="indoor"></div>
+      </section>
+      <section class="block">
+        <div><h3>Cleaner swaps</h3><p class="sub">Changes that cut what your household adds to the city's air.</p></div>
+        <div class="cards" id="swaps"></div>
+      </section>
+
+      <details class="method">
+        <summary>How these numbers are estimated</summary>
+        <ul>
+          <li>PM2.5 is converted from your index with the published breakpoints (US EPA 2024, India CPCB NAQI).</li>
+          <li>Cigarette equivalence uses Berkeley Earth's rule of thumb: 22 µg/m³ of PM2.5 breathed for a day ≈ one cigarette.</li>
+          <li>Each action's dose cut is the share of a person's daily inhaled PM2.5 it removes. Actions combine multiplicatively, so two 20% cuts give 36%, not 40%. The total is capped at 85%.</li>
+          <li>CO₂ per passenger-km: petrol car 0.17 kg, diesel car 0.19 kg, two-wheeler 0.05 kg, metro or bus 0.03 kg. Months are 4.33 weeks.</li>
+          <li>These are planning estimates, not measurements or medical advice. A cheap indoor PM2.5 monitor will show your real numbers.</li>
+        </ul>
+      </details>
+
+      <section class="ask" aria-label="Ask the assistant">
+        <div><h3>Ask about your air</h3><p class="sub" id="ask-sub">Claude answers using your profile, today's reading and the plan above.</p></div>
+        <div class="suggest" id="suggest">
+          <button type="button">Is it safe for the kids to play outside at 4 pm today?</button>
+          <button type="button">What purifier size do I need for a 12 × 12 ft bedroom?</button>
+          <button type="button">How do I build a box-fan filter at home?</button>
+          <button type="button">Which mask actually works, and how should it fit?</button>
+        </div>
+        <div class="log" id="log" aria-live="polite"></div>
+        <form class="askrow" id="askf">
+          <input id="q" type="text" placeholder="Ask anything about smog, your home or your routine" aria-label="Your question">
+          <button class="btn primary" id="askbtn" type="submit">Ask</button>
+        </form>
+      </section>
+
+      <p class="foot">General guidance, not medical advice. If someone has trouble breathing, chest pain or blue lips, get medical help right away. Follow any asthma or heart action plan your doctor has given you.</p>
+    </main>
+  </div>
+</div>
+
+<script>
+(() => {
+"use strict";
+const $ = (s) => document.getElementById(s);
+const store = {
+  get(k){ try{ return JSON.parse(localStorage.getItem("uaqa:"+k)); }catch(e){ return null; } },
+  set(k,v){ try{ localStorage.setItem("uaqa:"+k, JSON.stringify(v)); }catch(e){} }
+};
+
+/* ---------- Air index maths ---------- */
+const US = [[0,50,0,9.0,"Good","q1"],[51,100,9.1,35.4,"Moderate","q2"],[101,150,35.5,55.4,"Unhealthy for sensitive groups","q3"],[151,200,55.5,125.4,"Unhealthy","q4"],[201,300,125.5,225.4,"Very unhealthy","q5"],[301,500,225.5,325.4,"Hazardous","q6"]];
+const IN = [[0,50,0,30,"Good","q1"],[51,100,31,60,"Satisfactory","q2"],[101,200,61,90,"Moderate","q3"],[201,300,91,120,"Poor","q4"],[301,400,121,250,"Very poor","q5"],[401,500,251,380,"Severe","q6"]];
+function idxToPm(t,v){ for(const r of t){ if(v<=r[1]) return r[2]+(Math.max(v,r[0])-r[0])*(r[3]-r[2])/(r[1]-r[0]); } const r=t[t.length-1]; return r[2]+(v-r[0])*(r[3]-r[2])/(r[1]-r[0]); }
+function pmToIdx(t,pm){ for(const r of t){ if(pm<=r[3]) return r[0]+(Math.max(pm,r[2])-r[2])*(r[1]-r[0])/(r[3]-r[2]); } const r=t[t.length-1]; return r[0]+(pm-r[2])*(r[1]-r[0])/(r[3]-r[2]); }
+function air(p){
+  const v = Math.max(0, Number(p.aval)||0);
+  const table = p.scale==="in" ? IN : US;
+  const pm = p.scale==="pm" ? v : idxToPm(table, v);
+  const idx = p.scale==="pm" ? pmToIdx(US, pm) : v;
+  let level = table.findIndex(r => idx <= r[1]); if(level<0) level = 5;
+  return { pm, idx, table, level, cat: table[level][4], q: table[level][5], cigs: pm/22,
+    scaleLabel: p.scale==="in" ? "India AQI" : p.scale==="pm" ? "US AQI (from PM2.5)" : "US AQI" };
+}
+
+/* ---------- Profile ---------- */
+const EXAMPLE = { city:"Lajpat Nagar, New Delhi", scale:"us", aval:312, adults:2, kids:2, vul:["elderly"], home:"apartment", purifier:"none",
+  heating:"electric", cooking:"lpg", commute:"petrol", km:14, days:5, exercise:"morning", budget:"medium", notes:"School run at 7:30 am. Grandmother lives with us." };
+const VUL = ["elderly","asthma","heart","pregnancy","infant"];
+const VUL_ID = {elderly:"v-elderly",asthma:"v-asthma",heart:"v-heart",pregnancy:"v-preg",infant:"v-infant"};
+const VUL_TXT = {elderly:"someone over 65",asthma:"asthma or COPD",heart:"a heart condition",pregnancy:"a pregnancy",infant:"a baby under 2"};
+const FIELDS = ["city","scale","aval","adults","kids","home","purifier","heating","cooking","commute","km","days","exercise","budget","notes"];
+function writeForm(p){ FIELDS.forEach(f => { $(f).value = p[f] ?? ""; }); VUL.forEach(v => { $(VUL_ID[v]).checked = (p.vul||[]).includes(v); }); }
+function readForm(){
+  const p = {}; FIELDS.forEach(f => p[f] = $(f).value);
+  ["aval","adults","kids","km","days"].forEach(f => p[f] = Math.max(0, Number(p[f])||0));
+  p.vul = VUL.filter(v => $(VUL_ID[v]).checked); return p;
+}
+
+/* ---------- Built-in rules engine ---------- */
+const EF = { petrol:0.17, diesel:0.19, twowheeler:0.05, transit:0.03, walk:0, wfh:0 };
+const kmMonth = (p) => p.km*2*p.days*4.33;
+function rulePlan(p){
+  const a = air(p), severe = a.level>=4, kids = p.kids>0, vul = p.vul.length>0;
+  const car = p.commute==="petrol"||p.commute==="diesel", out = p.commute!=="wfh";
+  const R = [], I = [], S = [], alerts = [];
+  const add = (arr, o) => arr.push(o);
+
+  if(p.exercise!=="none") add(R, severe
+    ? {when:"Any time", title:"Take today's workout indoors", detail:"Swap the "+(p.exercise==="morning"?"morning":"evening")+" run for a home or gym session with windows shut. Yoga, skipping or stair climbs all work.", why:"Hard exercise makes you breathe 3–5 times more air. On a day this polluted that multiplies your dose more than anything else you do.", doseCut:0.14, co2KgMonth:0, cost:"free"}
+    : {when:"12:30–3:30 pm", title:"Move outdoor exercise to early afternoon", detail:"Winter mornings and late evenings are the worst hours. If you can't move it, shorten it and pick a park away from main roads.", why:"Cold nights trap smog under a lid of warm air (an inversion). It lifts around midday, so the same run in the afternoon pulls in far less PM2.5.", doseCut:0.09, co2KgMonth:0, cost:"free"});
+  if(kids) add(R, {when:"7:00–8:30 am", title:"Make the school run a low-dose trip", detail:"Use side lanes instead of the main road, keep kids on the side away from traffic, and fit them with child-size N95 masks for the walk or wait.", why:"PM2.5 drops sharply a few metres away from traffic. Children breathe more air per kilo of body weight, so this matters most for them.", doseCut:0.06, co2KgMonth:0, cost:"low"});
+  if(out) add(R, {when:"On the way to work", title: car ? "Drive with windows up and air on recirculate" : "Wear a well-fitted N95 or FFP2 on the move",
+    detail: car ? "Switch the AC to recirculate on busy roads and in traffic queues. Replace the cabin filter each winter, with a PM2.5-rated one if your car takes it." : "Pinch the nose clip and check for leaks: no fogged glasses, no air escaping at the cheeks. Cloth and surgical masks leak too much to help.",
+    why: car ? "Recirculation stops the car pulling in exhaust from the vehicle ahead and can roughly halve PM2.5 inside the cabin." : "A sealed N95 filters at least 95% of fine particles. Most of a commuter's peak dose comes from these minutes next to traffic.",
+    doseCut: car?0.06:0.15, co2KgMonth:0, cost: car?"free":"low"});
+  add(R, {when:"1:00–3:00 pm", title:"Air the house only in the afternoon window", detail:"Keep windows shut overnight and in the morning. If the reading has improved, open them for 10–15 minutes after lunch to clear cooking fumes and CO₂.", why:"Outdoor PM2.5 is usually lowest in the early afternoon, so you swap stale indoor air without letting in the worst of the smog.", doseCut:0.07, co2KgMonth:0, cost:"free"});
+  add(R, {when:"Evening", title:"Group errands and keep the car parked after dark", detail:"Batch shopping into one afternoon trip. Walk anything under 1.5 km with a mask on.", why:"Evening traffic adds to smog just as the air settles for the night. Fewer short trips also mean fewer cold starts, which are the dirtiest part of a drive.", doseCut:0.03, co2KgMonth: car ? Math.round(30*EF[p.commute]*4.33) : 0, cost:"free"});
+  if(car||p.commute==="twowheeler") add(R, {when:"Every signal", title:"Turn the engine off at long red lights", detail:"If you expect to wait more than 10 seconds, switch off. Modern starters handle it fine.", why:"Idling engines at junctions create the pollution hotspots you and your neighbours stand in.", doseCut:0.01, co2KgMonth: Math.round(kmMonth(p)*EF[p.commute]*0.06), cost:"free"});
+
+  if(p.purifier==="none") add(I, p.budget==="low"
+    ? {title:"Build a box-fan filter for the bedroom", detail:"Tape four MERV-13 filters into a cube with a 20-inch box fan on top, blowing out. Run it all night with the door closed.", why:"It moves a lot of air through good filters, cutting bedroom PM2.5 by half or more for a fraction of a purifier's price. You spend 8 hours a night in that room.", doseCut:0.2, co2KgMonth:0, cost:"low"}
+    : {title:"Put a HEPA purifier in the main bedroom", detail:"Choose a clean air delivery rate (CADR) of at least 2/3 of the room's floor area in sq ft, e.g. 100+ CFM for 150 sq ft. Run it on high with the door shut.", why:"A properly sized purifier cuts bedroom PM2.5 by 50–80%, and the night is the longest stretch you breathe one room's air.", doseCut:0.24, co2KgMonth:0, cost:"medium"});
+  else add(I, {title:"Run your purifier on high, in a closed room", detail:"Close the door, place it away from walls, and check the filter. Most need a new HEPA filter every 6–12 months in a smoggy city.", why:"A purifier in an open-plan space is cleaning the whole house and losing the race. A closed room lets it reach clean-air levels.", doseCut:0.1, co2KgMonth:0, cost:"free"});
+  if(p.heating==="woodcoal"||p.heating==="kerosene") add(I, {title:"Stop burning fuel indoors for heat", detail:"Put out the angithi, brazier or kerosene heater. Use an oil-filled electric radiator, warm layers and hot water bottles instead.", why:"Burning fuel indoors creates more PM2.5 than the smog outside, and carbon monoxide in a closed room can kill.", doseCut:0.22, co2KgMonth:0, cost:"medium"});
+  add(I, {title:"Seal the gaps around windows and doors", detail:"Use foam weather strip on window frames and a door snake at the bottom of outside doors.", why:"Leaky homes let in 70–90% of outdoor PM2.5. Sealing gaps slows that and also keeps heat in.", doseCut:0.07, co2KgMonth: p.heating==="electric"?4:0, cost:"low"});
+  add(I, (p.cooking==="biomass"||p.cooking==="kerosene")
+    ? {title:"Cook with the window open and a lid on", detail:"Until you can switch fuel, cook near an open window or outside, keep pots covered and children out of the kitchen.", why:"Solid fuel and kerosene stoves are often the biggest single source of PM2.5 a family breathes.", doseCut:0.15, co2KgMonth:0, cost:"free"}
+    : {title:"Run the chimney or exhaust every time you fry", detail:"Switch it on before you start and leave it 10 minutes after. Use lids and avoid heating oil until it smokes.", why:"Frying and tadka can spike kitchen PM2.5 above the smog outside. An exhaust hood removes most of it at the source.", doseCut:0.05, co2KgMonth:0, cost:"free"});
+  add(I, {title:"Skip incense, mosquito coils and candles", detail:"Use a plug-in repellent or nets and an unscented home. Light diyas on special occasions only, near a ventilated spot.", why:"One burning mosquito coil can give off as much fine particulate as dozens of cigarettes, all of it inside your closed rooms.", doseCut:0.05, co2KgMonth:0, cost:"free"});
+  add(I, {title:"Mop, don't sweep, and leave shoes at the door", detail:"Wet-mop floors and use a damp cloth on surfaces every day or two. Keep outdoor shoes by the entrance.", why:"Dry sweeping kicks settled dust and soot back into the air you breathe.", doseCut:0.03, co2KgMonth:0, cost:"free"});
+
+  const ef = EF[p.commute]||0, km = kmMonth(p);
+  if(car) add(S, {title:(p.commute==="diesel"?"Diesel":"Petrol")+" car → metro or bus", detail:"Take public transport for your "+p.km+" km commute, with a mask on for the walk to the station.", why:"Each passenger-km by car emits about 6 times as much as by metro, and cars are a top source of winter PM2.5 and NO₂ in cities.", doseCut:0.02, co2KgMonth: Math.round(km*(ef-0.03)), cost:"free"});
+  if(car) add(S, {title:"Drive alone → carpool with a colleague", detail:"On the days transit doesn't work, share the ride and split fuel.", why:"Two people in one car halves the emissions each of you is responsible for.", doseCut:0, co2KgMonth: Math.round(km*ef*0.4), cost:"free"});
+  if(p.commute==="twowheeler") add(S, {title:"Petrol two-wheeler → e-scooter or metro", detail:"An e-scooter keeps your door-to-door flexibility. Metro removes you from road exhaust altogether.", why:"Small petrol engines emit far more particulates per km than their size suggests, and riders breathe them in directly.", doseCut:0.04, co2KgMonth: Math.round(km*(ef-0.02)), cost:"medium"});
+  if(p.heating==="woodcoal"||p.heating==="kerosene") add(S, {title:"Wood or coal heat → electric radiator + draught-proofing", detail:"Heat one room well instead of the whole house badly.", why:"Household burning is a big share of winter smog in many cities, and it lands first on your own family and your neighbours.", doseCut:0.05, co2KgMonth:25, cost:"medium"});
+  if(p.cooking==="biomass"||p.cooking==="kerosene") add(S, {title:"Solid fuel or kerosene → LPG or induction", detail:"Check for gas connection subsidies in your area. A single induction plate is cheap to start with.", why:"Clean cooking fuel removes the largest indoor pollution source most homes have.", doseCut:0.12, co2KgMonth:15, cost:"medium"});
+  add(S, {title:"Burning leaves or rubbish → compost bin or municipal pickup", detail:"Set up a compost pit or bin for dry leaves and kitchen scraps, and report open burning in your area to the local authority.", why:"Open burning releases smoke at street level, right where people breathe, and it peaks on still winter evenings.", doseCut:0.01, co2KgMonth:3, cost:"free"});
+  add(S, {title:"Short car or auto trips → walk or cycle under 2 km", detail:"Make local shopping and tuition drops on foot on afternoons when the reading allows.", why:"Short trips are the least efficient: cold engines emit most in the first few minutes.", doseCut:0, co2KgMonth: car?8:2, cost:"free"});
+  if(!car && p.commute!=="twowheeler") add(S, {title:"Generator backup → inverter battery", detail:"If your building runs a diesel generator during power cuts, push for battery backup or solar.", why:"Diesel generators in residential areas release soot at window height.", doseCut:0.01, co2KgMonth:6, cost:"high"});
+
+  if(severe) alerts.push("Air is "+a.cat.toLowerCase()+" today. Keep children, older relatives and anyone with heart or lung disease indoors as much as you can.");
+  if(p.vul.includes("asthma")||p.vul.includes("heart")) alerts.push("Keep reliever inhalers and medicines within reach and follow the action plan from your doctor. Seek care for breathlessness that doesn't settle.");
+  if(p.vul.includes("pregnancy")||p.vul.includes("infant")) alerts.push("Pregnant women and babies are especially sensitive. Give them the cleanest room in the house, with the purifier.");
+
+  const tag = (arr,k) => arr.slice(0,6).map((o,i)=>Object.assign({id:k+i},o));
+  return { summary: "At about "+Math.round(a.pm)+" µg/m³ PM2.5, breathing outdoor air today is like smoking "+a.cigs.toFixed(1)+" cigarettes. The biggest gains for your household come from a clean bedroom at night and fewer minutes next to traffic.",
+    alerts, routine: tag(R,"r"), indoor: tag(I,"i"), swaps: tag(S,"s") };
+}
+
+/* ---------- State ---------- */
+let profile = store.get("profile") || EXAMPLE;
+let plan = store.get("plan");
+let source = store.get("source") || "rules";
+let chosen = new Set(store.get("chosen") || []);
+if(!plan){ plan = rulePlan(profile); source = "example"; }
+
+/* ---------- Rendering ---------- */
+const fmt = (n) => n>=100 ? Math.round(n).toString() : n>=10 ? n.toFixed(0) : n.toFixed(1);
+function el(tag, cls, text){ const e = document.createElement(tag); if(cls) e.className = cls; if(text!=null) e.textContent = text; return e; }
+
+function renderAir(){
+  const a = air(profile);
+  $("air-where").textContent = profile.city ? "Air now · "+profile.city : "Air now";
+  $("air-num").textContent = Math.round(profile.scale==="pm" ? a.pm : a.idx);
+  $("air-scale").textContent = profile.scale==="pm" ? "PM2.5 µg/m³ (≈ US AQI "+Math.round(a.idx)+")" : a.scaleLabel;
+  const pill = $("air-cat"); pill.textContent = a.cat; pill.style.background = "var(--"+a.q+")";
+  $("f-pm").textContent = fmt(a.pm); $("f-cig").textContent = a.cigs.toFixed(1); $("f-who").textContent = (a.pm/15).toFixed(1)+"×";
+  const g = $("gauge"); g.textContent = "";
+  a.table.forEach(r => { const i = el("i"); i.style.flex = String(r[1]-r[0]+(r[0]?1:0)); i.style.background = "var(--"+r[5]+")"; i.title = r[4]; g.append(i); });
+  $("marker").style.left = Math.min(100, a.idx/5)+"%";
+  const t = $("ticks"); t.textContent = ""; [0,100,200,300,400,500].forEach(n => t.append(el("span",null,String(n))));
+}
+
+function costLabel(c){ return {free:"Free",low:"Low cost",medium:"Moderate cost",high:"Big investment"}[c] || "Cost varies"; }
+function card(item){
+  const c = el("div","card"+(chosen.has(item.id)?" on":""));
+  c.append(el("h4",null,item.title));
+  if(item.detail) c.append(el("p",null,item.detail));
+  if(item.why){ const w = el("p","why"); w.append(el("b",null,"Impact: ")); w.append(document.createTextNode(item.why)); c.append(w); }
+  const m = el("div","meta");
+  if(item.doseCut>0) m.append(el("span","tag dose","−"+Math.round(item.doseCut*100)+"% daily dose"));
+  if(item.co2KgMonth>0) m.append(el("span","tag","−"+Math.round(item.co2KgMonth)+" kg CO₂/mo"));
+  m.append(el("span","tag",costLabel(item.cost)));
+  const lab = el("label","adopt"); const cb = el("input"); cb.type = "checkbox"; cb.checked = chosen.has(item.id); cb.id = "adopt-"+item.id;
+  cb.addEventListener("change", () => { cb.checked ? chosen.add(item.id) : chosen.delete(item.id); c.classList.toggle("on", cb.checked); store.set("chosen",[...chosen]); renderImpact(); });
+  lab.append(cb, document.createTextNode("Add to my day")); m.append(lab);
+  c.append(m); return c;
+}
+function renderPlan(){
+  const a = air(profile);
+  $("plan-title").textContent = "Your plan" + (profile.city ? " for "+profile.city.split(",")[0] : "");
+  const s = $("source");
+  s.className = "source" + (source==="claude" ? " ai" : "");
+  s.textContent = source==="claude" ? "Personalized by Claude" : source==="example" ? "Example household · built-in rules" : "Built-in rules";
+  $("summary").textContent = plan.summary || "";
+  const al = $("alerts"); al.textContent = ""; (plan.alerts||[]).forEach(t => al.append(el("div","alert",t)));
+  const r = $("routine"); r.textContent = "";
+  (plan.routine||[]).forEach(it => { const row = el("div","tl-item"); row.append(el("div","tl-when",it.when||"")); row.append(card(it)); r.append(row); });
+  const i = $("indoor"); i.textContent = ""; (plan.indoor||[]).forEach(it => i.append(card(it)));
+  const w = $("swaps"); w.textContent = ""; (plan.swaps||[]).forEach(it => w.append(card(it)));
+  renderImpact();
+}
+function allItems(){ return [...(plan.routine||[]),...(plan.indoor||[]),...(plan.swaps||[])]; }
+function renderImpact(){
+  const a = air(profile), picked = allItems().filter(x => chosen.has(x.id));
+  let keep = 1, co2 = 0; picked.forEach(x => { keep *= (1 - (x.doseCut||0)); co2 += (x.co2KgMonth||0); });
+  const cut = Math.min(0.85, 1 - keep);
+  $("i-dose").textContent = Math.round(cut*100)+"%";
+  $("i-cig").textContent = (a.cigs*cut).toFixed(1);
+  $("i-co2").textContent = Math.round(co2)+" kg";
+  $("i-co2-s").textContent = co2>0 ? "CO₂ a month, like not driving "+Math.round(co2/0.17)+" km in a petrol car" : "CO₂ your household stops emitting a month";
+  $("i-bar").style.width = Math.round(cut*100)+"%";
+  $("i-note").textContent = picked.length
+    ? picked.length+" action"+(picked.length>1?"s":"")+" ticked. Across a "+(profile.adults+profile.kids)+"-person household that's about "+(a.cigs*cut*(profile.adults+profile.kids)).toFixed(1)+" cigarettes' worth of smoke kept out of your family's lungs every day."
+    : "Tick “Add to my day” on the actions below to see what they add up to.";
+}
+function renderAll(){ renderAir(); renderPlan(); }
+
+/* ---------- Claude ---------- */
+let samplePromise = null;
+function getSample(){
+  if(!samplePromise) samplePromise = (window.claude && typeof window.claude.use==="function") ? window.claude.use("sample").catch(() => null) : Promise.resolve(null);
+  return samplePromise;
+}
+let claudeOff = false;
+function disableClaude(msg){
+  claudeOff = true; $("gen").disabled = true; $("askbtn").disabled = true; $("q").disabled = true;
+  document.querySelectorAll("#suggest button").forEach(b => b.disabled = true);
+  $("gen").textContent = "Claude unavailable here";
+  $("ask-sub").textContent = msg; setStatus(msg);
+}
+getSample().then(s => { if(!s) disableClaude("Claude isn't available in this view, so plans use the built-in rules."); });
+
+const ERR = { rate_limited:"Claude is busy or you've hit a usage limit. Try again in a few minutes.", session_expired:"Your Claude session expired. Sign in again, then retry.",
+  refused:"Claude declined that request. Try rewording it.", invalid_json:"The plan came back in an unexpected format. Try again.", empty_completion:"Claude returned nothing. Try again.",
+  prompt_too_large:"That's too much text at once. Shorten your notes." };
+const OFF = ["not_granted","sampling_disabled","not_declared","capability_disabled","capability_removed"];
+function setStatus(t, err){ const s = $("status"); s.textContent = t||""; s.classList.toggle("err", !!err); }
+function handleErr(e){
+  if(e && e.code==="cancelled"){ setStatus("Stopped."); return; }
+  if(e && OFF.includes(e.code)){ disableClaude("Claude access is off for this page. You can still use the built-in plan."); return; }
+  setStatus(ERR[e&&e.code] || "Something went wrong reaching Claude. Try again.", true);
+}
+
+function profileText(p){
+  const a = air(p);
+  return [
+    "- Location: "+(p.city||"not given"),
+    "- Current air: "+a.scaleLabel+" "+Math.round(p.scale==="pm"?a.idx:p.aval)+" ("+a.cat+"), about "+Math.round(a.pm)+" µg/m³ PM2.5",
+    "- Household: "+p.adults+" adults, "+p.kids+" children"+(p.vul.length?"; higher risk: "+p.vul.map(v=>VUL_TXT[v]).join(", "):""),
+    "- Home: "+p.home+"; air purifiers: "+p.purifier,
+    "- Heating: "+p.heating+"; cooking fuel: "+p.cooking,
+    "- Commute: "+p.commute+", "+p.km+" km one way, "+p.days+" days a week",
+    "- Outdoor exercise: "+p.exercise+"; budget for changes: "+p.budget,
+    "- Notes: "+(p.notes||"none")
+  ].join("\n");
+}
+function planPrompt(p){
+  return "You are an urban air-quality coach helping a family through winter smog. Build a practical plan for this household.\n\nHousehold profile:\n"+profileText(p)+
+  "\n\nRules:\n- Tailor everything to the location: its transit options, its main smog sources and their timing (traffic, crop-residue or waste burning, household heating, industry), and local climate. Name a specific local service only if you are confident it exists.\n- Be evidence-based and conservative. Don't claim houseplants clean air meaningfully. No diagnosis; for higher-risk members, defer to their doctor's action plan.\n- Fit the household's budget. Prefer free and low-cost actions when the budget is tight.\n- doseCut: your estimate (0 to 0.35) of the fraction of one person's total daily inhaled PM2.5 that the action removes for this household.\n- co2KgMonth: estimated kg of CO2 the household avoids per month (0 if not applicable). Use their distances: petrol car 0.17 kg/km, diesel 0.19, two-wheeler 0.05, metro or bus 0.03 per passenger-km, 4.33 weeks a month.\n- why: one or two plain sentences explaining how the action works and its direct effect on the family's exposure or on the city's air.\n- 5 routine items ordered by time of day, 5 indoor items, 4 swaps. Swap titles read like \"Petrol car → Metro\".\n\nReply with only JSON in this shape:\n"+
+  '{"summary":"two sentences","alerts":["0 to 3 urgent cautions"],"routine":[{"when":"7:30–8:30 am","title":"","detail":"","why":"","doseCut":0.08,"co2KgMonth":0,"cost":"free|low|medium|high"}],"indoor":[{"title":"","detail":"","why":"","doseCut":0.2,"co2KgMonth":0,"cost":"medium"}],"swaps":[{"title":"","detail":"","why":"","doseCut":0.02,"co2KgMonth":90,"cost":"free"}]}';
+}
+function normalize(d){
+  if(!d || typeof d!=="object") throw {code:"invalid_json"};
+  const num = (v,lo,hi) => { const n = Number(v); return isFinite(n) ? Math.min(hi,Math.max(lo,n)) : 0; };
+  const list = (arr,k) => (Array.isArray(arr)?arr:[]).filter(x=>x&&x.title).slice(0,8).map((x,i)=>({ id:"c"+k+i,
+    when: x.when?String(x.when):"", title:String(x.title), detail:String(x.detail||""), why:String(x.why||""),
+    doseCut:num(x.doseCut,0,0.35), co2KgMonth:num(x.co2KgMonth,0,2000), cost:["free","low","medium","high"].includes(x.cost)?x.cost:"low" }));
+  const out = { summary:String(d.summary||""), alerts:(Array.isArray(d.alerts)?d.alerts:[]).slice(0,3).map(String),
+    routine:list(d.routine,"r"), indoor:list(d.indoor,"i"), swaps:list(d.swaps,"s") };
+  if(!out.routine.length && !out.indoor.length) throw {code:"invalid_json"};
+  return out;
+}
+
+let ctl = null;
+async function personalize(){
+  profile = readForm(); store.set("profile", profile); renderAir();
+  const sample = await getSample();
+  if(!sample){ disableClaude("Claude isn't available in this view, so plans use the built-in rules."); return; }
+  ctl = new AbortController();
+  $("gen").disabled = true; $("stop").hidden = false; setStatus("Thinking about your household…");
+  try{
+    const data = await sample.json(planPrompt(profile), { signal: ctl.signal, cache:false,
+      onText: ({text}) => setStatus("Writing your plan… "+Math.min(99,Math.round(text.length/45))+"%") });
+    plan = normalize(data); source = "claude"; chosen = new Set();
+    store.set("plan",plan); store.set("source",source); store.set("chosen",[]);
+    renderPlan(); setStatus("Plan ready. Tick the actions you'll take.");
+  }catch(e){ handleErr(e); }
+  finally{ if(!claudeOff) $("gen").disabled = false; $("stop").hidden = true; ctl = null; }
+}
+$("pf").addEventListener("submit", (e) => { e.preventDefault(); personalize(); });
+$("stop").addEventListener("click", () => ctl && ctl.abort());
+$("quick").addEventListener("click", () => {
+  profile = readForm(); store.set("profile", profile);
+  plan = rulePlan(profile); source = "rules"; chosen = new Set();
+  store.set("plan",plan); store.set("source",source); store.set("chosen",[]);
+  renderAll(); setStatus("Built-in plan updated for your profile.");
+});
+["scale","aval","city"].forEach(id => $(id).addEventListener("input", () => { profile = readForm(); store.set("profile",profile); renderAir(); renderImpact(); }));
+
+/* ---------- Ask ---------- */
+const turns = [];
+function richText(target, text){
+  target.textContent = "";
+  let ul = null;
+  text.split(/\n+/).forEach(line => {
+    const m = line.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+    const body = m ? m[1] : line.replace(/^#+\s*/,"");
+    if(!body.trim()) return;
+    const holder = m ? el("li") : el("p");
+    body.split(/(\*\*[^*]+\*\*)/).forEach(seg => {
+      if(/^\*\*[^*]+\*\*$/.test(seg)) holder.append(el("strong",null,seg.slice(2,-2)));
+      else if(seg) holder.append(document.createTextNode(seg));
+    });
+    if(m){ if(!ul){ ul = el("ul"); target.append(ul); } ul.append(holder); } else { ul = null; target.append(holder); }
+  });
+}
+async function ask(q){
+  q = q.trim(); if(!q || claudeOff) return;
+  const sample = await getSample();
+  if(!sample){ disableClaude("Claude isn't available in this view."); return; }
+  profile = readForm();
+  const log = $("log"); log.append(el("div","msg user",q));
+  const bot = el("div","msg bot","Thinking…"); log.append(bot); log.scrollTop = log.scrollHeight;
+  $("q").value = ""; $("askbtn").disabled = true;
+  const rules = "You are a friendly, practical urban air-quality assistant for families dealing with winter smog. Answer in under 180 words, plainly, with short bullet points where useful. Explain the direct impact of each suggestion (how much exposure or pollution it cuts, roughly). Be evidence-based; say when evidence is weak. Not medical advice: for symptoms or medical conditions, point to their doctor.\n\nThe family's profile:\n"+profileText(profile)+
+    "\n\nTheir current plan: "+allItems().map(x=>x.title).join("; ")+"\n\nTheir first question follows.";
+  turns.push({role:"user",content:q});
+  while(turns.length>12) turns.splice(0,2);
+  try{
+    const {text} = await sample([{role:"user",content:rules}, ...turns], { cache:false, onText: ({text}) => { bot.textContent = text; log.scrollTop = log.scrollHeight; } });
+    richText(bot, text); turns.push({role:"assistant",content:text});
+  }catch(e){
+    turns.pop();
+    if(e && e.text) richText(bot, e.text + "\n\n(Interrupted)"); else bot.textContent = (e && ERR[e.code]) || "Couldn't get an answer. Try again.";
+    if(e && OFF.includes(e.code)) disableClaude("Claude access is off for this page.");
+  }finally{ if(!claudeOff) $("askbtn").disabled = false; log.scrollTop = log.scrollHeight; }
+}
+$("askf").addEventListener("submit", (e) => { e.preventDefault(); ask($("q").value); });
+document.querySelectorAll("#suggest button").forEach(b => b.addEventListener("click", () => ask(b.textContent)));
+
+/* ---------- Boot ---------- */
+writeForm(profile);
+renderAll();
+})();
+</script>
+
+</body>
+</html>

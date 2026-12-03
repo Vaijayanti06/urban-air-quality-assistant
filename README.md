@@ -2,6 +2,8 @@
 
 A GenAI-powered assistant that helps families and communities get through severe winter smog and urban air pollution.
 
+**Live demo:** https://vaijayanti06.github.io/urban-air-quality-assistant/ (built-in plan only; the Claude-powered plan and chat run when the page is hosted as a Claude artifact)
+
 Enter your location, today's air reading and how your household lives (who's at higher risk, home, heating, cooking fuel, commute, exercise, budget). The assistant builds a plan in three parts:
 
 - **Low-exposure day**: a timeline of when to go out, how to travel and what to wear.
